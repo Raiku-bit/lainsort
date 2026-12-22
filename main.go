@@ -9,14 +9,7 @@ import (
 	"strings"
 )
 
-type formatos struct {
-	pdf string
-	mp4 string
-	mov string
-}
-
 func main() {
-
 	ascii := `
 	    =======LAINSORT=======
 
@@ -37,89 +30,98 @@ func main() {
 	⠻⠿⣿⣿⣿⡿⠛⠉⠁⠀⠀⠀⠀⠀⠀⠀⠈⠉⠛⣿⣿⣿⡿⠿⠟
 	⠀⠀⠈⠛⠛⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠛⠛⠁⠀⠀
 	`
-
 	fmt.Println("\n", ascii)
 
-	extMap := formatos{
-		pdf: ".pdf",
-		mp4: ".mp4",
-		mov: ".mov",
-	}
-
-	//create buffer
 	reader := bufio.NewReader(os.Stdin)
 
-	//get data user path
-	fmt.Print("Folder Path: ")
-	rut, err := reader.ReadString('\n')
+	fmt.Println("1 - Ruta Actual")
+	fmt.Println("2 - Ingresar Ruta")
+	fmt.Print("Selecciona una opción: ")
+
+	seleccion, err := reader.ReadString('\n')
 	if err != nil {
-		fmt.Println("Error", err)
+		log.Fatal("Error leyendo opción: ", err)
+	}
+	seleccion = strings.TrimSpace(seleccion)
+
+	if seleccion != "1" && seleccion != "2" {
+		fmt.Println("Opción inválida.")
 		return
 	}
-	rut = strings.TrimSpace(rut)
-	if strings.HasPrefix(rut, "~/") {
-		home, err := os.UserHomeDir()
+
+	var rut string
+	if seleccion == "1" {
+		rutActual, err := os.Getwd()
 		if err != nil {
-			fmt.Println("Error resolving home directory:", err)
-			return
+			log.Fatal("Error al obtener ruta actual: ", err)
 		}
-		rut = filepath.Join(home, strings.TrimPrefix(rut, "~/"))
+		rut = rutActual
+	} else {
+		fmt.Print("Folder Path: ")
+		inputPath, err := reader.ReadString('\n')
+		if err != nil {
+			log.Fatal("Error leyendo ruta: ", err)
+		}
+		inputPath = strings.TrimSpace(inputPath)
+
+		if strings.HasPrefix(inputPath, "~/") {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				log.Fatal("Error resolviendo directorio home: ", err)
+			}
+			inputPath = filepath.Join(home, strings.TrimPrefix(inputPath, "~/"))
+		}
+		rut = inputPath
 	}
-	//create new dir for files
-	fmt.Print("Enter the name of the folder you want to create to store the files: ")
+
+	fmt.Print("Nombre de la carpeta destino: ")
 	dir, err := reader.ReadString('\n')
 	if err != nil {
-		fmt.Println("Error create folder ", err)
-		return
+		log.Fatal("Error leyendo nombre de carpeta: ", err)
 	}
 	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		fmt.Println("El nombre de la carpeta destino no puede estar vacío.")
+		return
+	}
 
-	//opciones de selecion
-	fmt.Print("Formato del archivo: ")
-	opctions, err := reader.ReadString('\n')
-	opctions = strings.TrimSpace(opctions)
+	fmt.Print("Formato del archivo (pdf, mp4, mov): ")
+	opcionFormato, err := reader.ReadString('\n')
+	if err != nil {
+		log.Fatal("Error leyendo formato: ", err)
+	}
+	opcionFormato = strings.ToLower(strings.TrimSpace(opcionFormato))
 
-	// destination directory
+	// Validamos antes de recorrer la carpeta
+	formatosSoportados := map[string]bool{
+		"pdf": true,
+		"mp4": true,
+		"mov": true,
+	}
+	if !formatosSoportados[opcionFormato] {
+		fmt.Println("Error: formato no soportado :(")
+		return
+	}
+
 	destDir := filepath.Join(rut, dir)
-
-	// List files in the directory
 	files, err := os.ReadDir(rut)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	createDir := false
+	extBuscada := "." + opcionFormato
 
-	// browse through listed files
 	for _, file := range files {
-		//checks
 		if file.IsDir() {
 			continue
 		}
+
 		ext := strings.ToLower(filepath.Ext(file.Name()))
-
-		var sub string
-		switch ext {
-		case extMap.pdf:
-			if opctions == "pdf" {
-				sub = "pdf"
-			}
-
-		case extMap.mp4:
-			if opctions == "mp4" {
-				sub = "Videos"
-			}
-		case extMap.mov:
-			if opctions == "mov" {
-				sub = "Mov"
-			}
-		default:
-			fmt.Println("Error no formado no soportado :(")
-
-		}
-		if sub == "" {
+		if ext != extBuscada {
 			continue
 		}
+
 		if !createDir {
 			if err := os.MkdirAll(destDir, 0o755); err != nil {
 				log.Fatal(err)
@@ -127,17 +129,18 @@ func main() {
 			createDir = true
 		}
 
-		// Let's set up the source and destination directories
 		src := filepath.Join(rut, file.Name())
 		dest := filepath.Join(destDir, file.Name())
 
-		//check
 		if err := os.Rename(src, dest); err != nil {
-			log.Printf("error moving %s: %v", file.Name(), err)
+			log.Printf("Error moviendo %s: %v", file.Name(), err)
 			continue
 		}
 
-		fmt.Println("PDF moving:", file.Name())
+		fmt.Printf("[%s] Movido: %s\n", strings.ToUpper(opcionFormato), file.Name())
 	}
 
+	if !createDir {
+		fmt.Println("No se encontraron archivos con formato", extBuscada)
+	}
 }
